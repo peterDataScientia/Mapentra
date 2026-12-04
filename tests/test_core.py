@@ -62,3 +62,18 @@ def test_cache_integrity(tmp_path):
         json.dump({"iso":"TZA","level":0,"metadata":{"dataSHA256":"invalid"},"geojson_text":"{}"},handle)
     with pytest.raises(ValueError,match="integrity"):
         load_boundaries("TZA",0,cache_dir=tmp_path,offline=True)
+
+def test_sampling_extent_and_no_clutter():
+    country=gpd.GeoDataFrame(geometry=[box(30,-12,40,-1)],crs=4326)
+    selected=gpd.GeoDataFrame(geometry=[box(34,-9,36,-3)],crs=4326)
+    sites=parse_sites(pd.DataFrame({"site":["S1","S2","DHS"],"latitude":[-4.00,-4.01,-4.02],"longitude":[35.64,35.65,35.66]}))
+    fig,crs=render_map(country,selected,selected,sites,title="Do not display this",source="Do not display this either")
+    try:
+        ax=fig.axes[0]
+        assert ax.get_xlim()[1]-ax.get_xlim()[0]<10000
+        assert fig._suptitle is None
+        assert not fig.texts
+        assert not ax.get_xlabel() and not ax.get_ylabel()
+        assert len(ax.collections)>=2
+    finally:
+        plt.close(fig)

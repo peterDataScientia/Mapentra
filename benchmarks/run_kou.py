@@ -19,7 +19,7 @@ def main():
     out = Path(os.environ.get("MAPENTRA_BENCHMARK_OUTPUT", "benchmark_output"))
     out.mkdir(parents=True, exist_ok=True)
     fig, crs = render_map(country, districts, selected, sites,
-        title="Kou River — published sampling locations",
+        title="",
         source="Sites: Gebreyohannes (2022), Fig. 3 | Boundaries: geoBoundaries gbOpen")
     try:
         for fmt in ("png", "svg", "pdf"):
@@ -33,7 +33,7 @@ def main():
               "projection": crs.to_wkt(), "country_boundary": country_meta,
               "district_boundary": meta,
               "limitations": ["Administrative context only", "No river geometry or contours",
-                              "DHS rendered with same symbol as samples", "Not a historical boundary reconstruction"]}
+                              "No verified catchment geometry", "Not a historical boundary reconstruction"]}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({k: report[k] for k in ("locations","intersecting_districts","outside_country","outside_selected_districts")}, indent=2))
 

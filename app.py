@@ -41,7 +41,7 @@ with st.sidebar:
     st.download_button("CSV template","site,latitude,longitude\n",file_name="sampling_sites.csv")
     upload=st.file_uploader("Optional CSV",type=["csv"])
     st.header("3. Map appearance")
-    title=st.text_input("Map title","Study area")
+    title=""
     color=st.color_picker("Study area colour","#66a7a1")
     inset=st.checkbox("Country inset",True)
     scale=st.checkbox("Scale bar",True)
