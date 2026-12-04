@@ -3,6 +3,11 @@ import io
 import math
 import json
 import re
+import os
+import gzip
+import hashlib
+import tempfile
+from pathlib import Path
 from datetime import datetime, timezone
 
 import geopandas as gpd
@@ -18,24 +23,63 @@ from pyproj import CRS
 
 API = "https://www.geoboundaries.org/api/current/gbOpen"
 
-def load_boundaries(iso, level):
+def _decode_boundary(raw):
+    data = gpd.read_file(io.BytesIO(raw))
+    if data.empty or "shapeName" not in data:
+        raise ValueError("No usable boundaries were returned.")
+    if data.crs is None:
+        data = data.set_crs(4326)
+    data = data.to_crs(4326)
+    data.geometry = data.geometry.make_valid()
+    data = data[~data.geometry.is_empty & data.geometry.notna()].reset_index(drop=True)
+    if data.empty:
+        raise ValueError("No valid boundary geometries.")
+    return data
+
+def load_boundaries(iso, level, cache_dir=None, offline=None, refresh=False):
+    """Cache exact upstream bytes and metadata; replay without network.
+    
+    Cached snapshots are used by default. Refresh explicitly to retrieve a new vintage.
+    """
     if not re.fullmatch(r"[A-Z]{3}", iso) or level not in range(4):
         raise ValueError("Invalid country code or administrative level.")
+    if offline is None:
+        offline = os.environ.get("MAPENTRA_OFFLINE", "0") == "1"
+    if offline and refresh:
+        raise ValueError("Cannot refresh in offline mode.")
+    cache = Path(cache_dir or os.environ.get("MAPENTRA_CACHE_DIR", "data/cache"))
+    path = cache / f"{iso}_ADM{level}.json.gz"
+    if path.is_file() and not refresh:
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            snapshot = json.load(handle)
+        raw = snapshot["geojson_text"].encode("utf-8")
+        meta = snapshot["metadata"]
+        if snapshot["iso"] != iso or snapshot["level"] != level or hashlib.sha256(raw).hexdigest() != meta["dataSHA256"]:
+            raise ValueError(f"Boundary snapshot failed integrity check: {path}. Refresh to replace it.")
+        return _decode_boundary(raw), {**meta, "retrievalMode": "cache"}
+    if offline:
+        raise FileNotFoundError(f"Offline boundary snapshot missing: {path}")
     response = requests.get(f"{API}/{iso}/ADM{level}/", timeout=30)
     response.raise_for_status()
     meta = response.json()
     response = requests.get(meta["gjDownloadURL"], timeout=90)
     response.raise_for_status()
-    data = gpd.read_file(io.BytesIO(response.content))
-    if data.empty or "shapeName" not in data:
-        raise ValueError("No usable boundaries were returned.")
-    if data.crs is None:
-        data = data.set_crs(4326)  # GeoJSON uses WGS84
-    data = data.to_crs(4326)
-    data.geometry = data.geometry.make_valid()
-    data = data[~data.geometry.is_empty & data.geometry.notna()].reset_index(drop=True)
+    raw = response.content
+    data = _decode_boundary(raw)
     meta["retrievedUTC"] = datetime.now(timezone.utc).isoformat()
-    return data, meta
+    meta["dataSHA256"] = hashlib.sha256(raw).hexdigest()
+    snapshot = {"iso": iso, "level": level, "metadata": meta, "geojson_text": raw.decode("utf-8")}
+    cache.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=cache, suffix=".tmp")
+    os.close(fd)
+    try:
+        with gzip.open(temp, "wt", encoding="utf-8") as handle:
+            json.dump(snapshot, handle, ensure_ascii=False)
+        os.replace(temp, path)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+    return data, {**meta, "retrievalMode": "network"}
 
 def parse_sites(data):
     df = data.copy()

@@ -29,3 +29,36 @@ def test_render():
 
 def test_scale():
     assert nice_distance(10000)==2000
+
+def test_cache_offline(tmp_path, monkeypatch):
+    import json
+    from mapentra import core
+    from unittest.mock import Mock
+    raw = json.dumps({"type":"FeatureCollection","features":[
+        {"type":"Feature","properties":{"shapeName":"Test"},
+         "geometry":{"type":"Polygon","coordinates":[[[34,-9],[36,-9],[36,-7],[34,-7],[34,-9]]]}}
+    ]}).encode("utf-8")
+    first=Mock()
+    first.json.return_value={"gjDownloadURL":"https://example.invalid/boundary.geojson","boundaryID":"test"}
+    second=Mock()
+    second.content=raw
+    getter=Mock(side_effect=[first,second])
+    monkeypatch.setattr(core.requests,"get",getter)
+    a,ma=core.load_boundaries("TZA",2,cache_dir=tmp_path)
+    assert getter.call_count==2 and ma["retrievalMode"]=="network"
+    getter.side_effect=AssertionError("Offline mode attempted network")
+    b,mb=core.load_boundaries("TZA",2,cache_dir=tmp_path,offline=True)
+    assert getter.call_count==2 and mb["retrievalMode"]=="cache"
+    assert ma["dataSHA256"]==mb["dataSHA256"]
+    assert a.geometry.equals(b.geometry)
+    with pytest.raises(FileNotFoundError):
+        core.load_boundaries("TZA",1,cache_dir=tmp_path,offline=True)
+
+def test_cache_integrity(tmp_path):
+    import gzip
+    import json
+    from mapentra.core import load_boundaries
+    with gzip.open(tmp_path/"TZA_ADM0.json.gz","wt",encoding="utf-8") as handle:
+        json.dump({"iso":"TZA","level":0,"metadata":{"dataSHA256":"invalid"},"geojson_text":"{}"},handle)
+    with pytest.raises(ValueError,match="integrity"):
+        load_boundaries("TZA",0,cache_dir=tmp_path,offline=True)

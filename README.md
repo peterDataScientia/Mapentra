@@ -30,3 +30,9 @@ Boundary data is retrieved from [geoBoundaries gbOpen](https://www.geoboundaries
 Prototype, not yet a validated scientific release. Test cartographic accuracy, source availability and export quality before publication. Sampling locations are processed by the running application; do not upload sensitive locations to an untrusted host.
 
 See `tests/` for offline tests. Run `python -m pytest -q` after installing pytest.
+
+## Reproducible boundary snapshots
+
+Mapentra saves the original geoBoundaries GeoJSON text and source metadata as compressed snapshots in `data/cache/` (or `MAPENTRA_CACHE_DIR`). Subsequent runs reuse the same vintage. SHA-256 integrity is checked on read. Set `MAPENTRA_OFFLINE=1` to prohibit boundary downloads. To replace a snapshot, use `load_boundaries("TZA", 2, refresh=True)` explicitly. Keep snapshots with your research outputs; they are not committed as mutable data to main.
+
+The Kou River benchmark downloads ADM0 and ADM2 once, reruns in strict offline mode, and compares source hashes and spatial results. GitHub Actions artifacts include maps, reports and compressed boundary snapshots.

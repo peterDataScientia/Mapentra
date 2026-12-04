@@ -1,6 +1,7 @@
 """Live-data integration benchmark using published Kou River site coordinates."""
 from pathlib import Path
 import json
+import os
 import pandas as pd
 import matplotlib.pyplot as plt
 from mapentra.core import load_boundaries, parse_sites, outside_sites, render_map, export_figure
@@ -15,8 +16,8 @@ def main():
     selected = districts[districts.geometry.intersects(sites.geometry.union_all())]
     assert not selected.empty, "No intersecting districts"
     assert not outside_sites(sites, selected).any(), "Unmatched sampling locations"
-    out = Path("benchmark_output")
-    out.mkdir(exist_ok=True)
+    out = Path(os.environ.get("MAPENTRA_BENCHMARK_OUTPUT", "benchmark_output"))
+    out.mkdir(parents=True, exist_ok=True)
     fig, crs = render_map(country, districts, selected, sites,
         title="Kou River — published sampling locations",
         source="Sites: Gebreyohannes (2022), Fig. 3 | Boundaries: geoBoundaries gbOpen")
