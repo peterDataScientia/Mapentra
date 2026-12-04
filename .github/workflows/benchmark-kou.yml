@@ -36,6 +36,8 @@ jobs:
               assert a[key]["dataSHA256"] == b[key]["dataSHA256"], key
           print("Offline replay: spatial results and boundary SHA-256 hashes match.")
           PY
+      - name: Optional mapped waterways audit
+        run: python -m benchmarks.run_kou_waterways
       - name: Bundle original boundary snapshots
         run: cp -r data/cache benchmark_output/boundary_snapshots
       - uses: actions/upload-artifact@v4
