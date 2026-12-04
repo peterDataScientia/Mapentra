@@ -89,3 +89,25 @@ def test_boxed_label_placement():
         assert all(s.get_visible() for s in fig.axes[0].spines.values())
     finally:
         plt.close(fig)
+
+def test_terrain_render(tmp_path):
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_bounds
+    from mapentra.core import local_crs
+    from mapentra.terrain import map_bounds,tile_url
+    assert "S05_00_E035_00" in tile_url(-5,35)
+    country=gpd.GeoDataFrame(geometry=[box(30,-12,40,-1)],crs=4326)
+    selected=gpd.GeoDataFrame(geometry=[box(34,-9,36,-3)],crs=4326)
+    sites=parse_sites(pd.DataFrame({"site":["S1","S2"],"latitude":[-4,-4.02],"longitude":[35.64,35.66]}))
+    crs=local_crs(sites)
+    extent=map_bounds(sites.to_crs(crs),True)
+    path=tmp_path/"fixture.tif"
+    with rasterio.open(path,"w",driver="GTiff",height=128,width=128,count=1,dtype="float32",crs=crs,
+                       transform=from_bounds(*extent,128,128)) as ds:
+        ds.write(np.linspace(1000,1300,128*128,dtype="float32").reshape(128,128),1)
+    fig,_=render_map(country,selected,selected,sites,terrain_path=path)
+    try:
+        assert len(fig.axes[0].images)==1
+        assert fig.mapentra_terrain_range[1]>fig.mapentra_terrain_range[0]
+    finally: plt.close(fig)

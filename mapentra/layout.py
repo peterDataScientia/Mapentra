@@ -1,5 +1,9 @@
 """Compact boxed scientific maps; preserve site coordinates."""
 import math
+import numpy as np
+from matplotlib.colors import LightSource, LinearSegmentedColormap
+import matplotlib.patheffects as pe
+from .terrain import map_bounds, terrain_grid
 import geopandas as gpd
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
@@ -29,7 +33,7 @@ def _labels(ax, points, obstacles):
                 ann=ax.annotate(str(r.site), (r.geometry.x,r.geometry.y), xytext=(d*dx,d*dy),
                     textcoords="offset points",ha="left" if dx>0 else "right" if dx<0 else "center",
                     va="bottom" if dy>0 else "top" if dy<0 else "center",
-                    fontsize=8,color="#222222",zorder=9)
+                    fontsize=8,color="#222222",path_effects=[pe.withStroke(linewidth=2,foreground="white")],zorder=9)
                 ann.update_positions(renderer)
                 rect=ann.get_window_extent(renderer).padded(1.5)
                 if area.contains(rect.x0,rect.y0) and area.contains(rect.x1,rect.y1) and not any(rect.overlaps(p) for p in occupied):
@@ -47,15 +51,15 @@ def _labels(ax, points, obstacles):
             unresolved.append(str(r.site))
     return unresolved
 
-def boxed_map(country,boundaries,selected,sites,crs,color,show_labels,inset,scale,north,legend,nice_distance,waterways=None):
+def boxed_map(country,boundaries,selected,sites,crs,color,show_labels,inset,scale,north,legend,nice_distance,waterways=None,terrain_path=None):
     has_sites=sites is not None and not sites.empty
     focus=selected.to_crs(crs)
     points=sites.to_crs(crs) if has_sites else None
     x0,y0,x1,y1=(points if has_sites else focus).total_bounds
     cx,cy=(x0+x1)/2,(y0+y1)/2
     span=max(x1-x0,y1-y0,1000)
-    width=span*(1.55 if has_sites else 1.18)
-    bounds=(cx-width/2,cy-width/2,cx+width/2,cy+width/2)
+    bounds=map_bounds(points if has_sites else focus,has_sites)
+    width=bounds[2]-bounds[0]
     frame=box(*bounds)
     fig=plt.figure(figsize=(6.5,6.35),facecolor="white")
     ax=fig.add_axes([.14,.105,.82,.84]); ax.set_facecolor("#f7f7f4")
@@ -65,13 +69,30 @@ def boxed_map(country,boundaries,selected,sites,crs,color,show_labels,inset,scal
         context.geometry=context.geometry.simplify(max(span/2500,.1),preserve_topology=True)
         context=gpd.clip(context,frame)
         if not context.empty:
-            context.plot(ax=ax,color="#f7f7f4",edgecolor="#b6b8b4",linewidth=.45,zorder=1)
+            context.plot(ax=ax,color="#f7f7f4",edgecolor="none",linewidth=.0,zorder=1)
     if not has_sites:
         visible=gpd.clip(focus,frame)
         if not visible.empty:
             visible.plot(ax=ax,color=color,edgecolor="#404040",linewidth=.7,zorder=2)
     ax.set_xlim(bounds[0],bounds[2]);ax.set_ylim(bounds[1],bounds[3]);ax.set_aspect("equal")
     handles=[]
+    if terrain_path is not None:
+        z,t=terrain_grid(terrain_path,crs,bounds)
+        # Neutral shaded relief, with actual elevation contour values (metres).
+        cmap=LinearSegmentedColormap.from_list("mapentra_relief",["#faf9f2","#c7cdbd","#939e89"])
+        shade=LightSource(azdeg=315,altdeg=45).shade(np.ma.masked_invalid(z),cmap=cmap,
+                    vert_exag=1,dx=abs(t.a),dy=abs(t.e),blend_mode="soft")
+        ax.imshow(shade,extent=(bounds[0],bounds[2],bounds[1],bounds[3]),origin="upper",zorder=1.5)
+        low,high=float(np.nanmin(z)),float(np.nanmax(z))
+        interval=50 if high-low>=150 else 20 if high-low>=60 else 10
+        levels=np.arange(math.ceil(low/interval)*interval,high,interval)
+        xs=bounds[0]+(np.arange(z.shape[1])+.5)*t.a
+        ys=bounds[3]+(np.arange(z.shape[0])+.5)*t.e
+        if len(levels):
+            contours=ax.contour(xs,ys,z,levels=levels,colors="#777b70",linewidths=.45,alpha=.85,zorder=2.2)
+            ax.clabel(contours,levels=levels[::2],fmt="%d",fontsize=6,inline=True)
+            handles.append(Line2D([],[],color="#777b70",lw=.55,label=f"Contours ({interval} m)"))
+        fig.mapentra_terrain_range=(low,high)
     if waterways is not None and not waterways.empty:
         streams=gpd.clip(waterways.to_crs(crs),frame)
         streams=streams[streams.geom_type.isin(["LineString","MultiLineString"])]
@@ -120,7 +141,7 @@ def boxed_map(country,boundaries,selected,sites,crs,color,show_labels,inset,scal
         x,y,w,h=rect
         ax.annotate("",xy=(x+w/2,y+.105),xytext=(x+w/2,y+.025),xycoords="axes fraction",
                     arrowprops=dict(arrowstyle="-|>",lw=1.2,color="#222222",mutation_scale=12))
-        ax.text(x+w/2,y+.12,"N",transform=ax.transAxes,ha="center",va="center",fontsize=9)
+        ax.text(x+w/2,y+.12,"N",transform=ax.transAxes,ha="center",va="center",fontsize=9,path_effects=[pe.withStroke(linewidth=2,foreground="white")],zorder=11)
         reserved.append(rect)
     leg=None
     if legend and handles:

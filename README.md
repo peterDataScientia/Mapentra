@@ -40,3 +40,7 @@ The Kou River benchmark downloads ADM0 and ADM2 once, reruns in strict offline m
 ## Boxed layout
 
 The default renderer uses a compact black map frame, internal locator and legend, sampling-driven extent, and measured collision-aware label placement. Labels that cannot fit are reported rather than silently overlapping. Optional WGS84 waterway GeoJSON can be uploaded; use verified line geometry and cite its source in the figure caption. No river geometry is inferred from sampling points.
+
+## Terrain and geographic context
+
+The Kou River benchmark now obtains real Copernicus GLO-30 DSM tiles, reprojects a clipped GeoTIFF, and renders shaded relief plus elevation contours. The source URLs, checksums, coverage and attribution are stored alongside the figure. The app accepts a georeferenced elevation GeoTIFF in metres. A missing catchment polygon is never inferred from sampling points; the displayed frame is a viewport, not a study-area boundary. Use the supplied attribution in the figure caption.

@@ -118,11 +118,11 @@ def nice_distance(width):
 
 def render_map(country, boundaries, selected, sites=None, title="",
                color="#66a7a1", show_labels=True, inset=True, scale=True,
-               north=True, legend=True, source="geoBoundaries gbOpen", waterways=None):
+               north=True, legend=True, source="geoBoundaries gbOpen", waterways=None, terrain_path=None):
     from .layout import boxed_map
     has_sites=sites is not None and not sites.empty
     crs=local_crs(sites if has_sites else selected)
-    return boxed_map(country,boundaries,selected,sites,crs,color,show_labels,inset,scale,north,legend,nice_distance,waterways)
+    return boxed_map(country,boundaries,selected,sites,crs,color,show_labels,inset,scale,north,legend,nice_distance,waterways,terrain_path)
 
 def export_figure(fig, fmt, dpi=300):
     if fmt not in {"png","pdf","svg"}:

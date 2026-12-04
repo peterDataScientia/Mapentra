@@ -1,5 +1,7 @@
 import json
 import io
+import tempfile
+from pathlib import Path
 import streamlit as st
 import pandas as pd
 import pycountry
@@ -49,6 +51,7 @@ with st.sidebar:
     north=st.checkbox("North arrow",True)
     legend=st.checkbox("Legend",True)
     labels_on=st.checkbox("Site labels",True)
+    terrain_file=st.file_uploader("Optional terrain GeoTIFF (elevation in metres)",type=["tif","tiff"])
     river_file=st.file_uploader("Optional waterway GeoJSON (WGS84)",type=["geojson"])
     dpi=st.selectbox("Export resolution (PNG DPI)",[150,300,600],index=1)
 if not chosen:
@@ -76,7 +79,13 @@ try:
         if waterways.crs is None: waterways=waterways.set_crs(4326)
         if not waterways.geom_type.isin(["LineString","MultiLineString"]).all():
             raise ValueError("Waterway file must contain only line geometries.")
-    fig,crs=render_map(country,boundaries,selected,sites,title,color,labels_on,inset,scale,north,legend,source,waterways=waterways)
+    terrain_path=None
+    if terrain_file is not None:
+        terrain_tmp=tempfile.NamedTemporaryFile(suffix=".tif",delete=False)
+        with terrain_tmp:
+            terrain_tmp.write(terrain_file.getvalue())
+        terrain_path=terrain_tmp.name
+    fig,crs=render_map(country,boundaries,selected,sites,title,color,labels_on,inset,scale,north,legend,source,waterways=waterways,terrain_path=terrain_path)
     st.pyplot(fig,clear_figure=False)
     if fig.mapentra_unplaced_labels:
         st.warning("Labels not placed without collision: " + ", ".join(fig.mapentra_unplaced_labels))
@@ -90,7 +99,8 @@ try:
                 "dpi":dpi,"style":{"title":title,"color":color,"inset":inset,"scale":scale,"north":north,"legend":legend,"site_labels":labels_on},
                 "sites_count":0 if sites is None else len(sites),
                 "unplaced_labels":fig.mapentra_unplaced_labels,
-                "waterways_file":river_file.name if river_file is not None else None}
+                "waterways_file":river_file.name if river_file is not None else None,
+                "terrain_file":terrain_file.name if terrain_file is not None else None}
     st.download_button("Download map provenance",json.dumps(provenance,indent=2),file_name="map_provenance.json",mime="application/json")
     with st.expander("Boundary source and limitations"):
         st.json(meta)
@@ -98,4 +108,6 @@ try:
 except Exception as exc:
     st.error(f"Map rendering failed: {exc}")
 finally:
+    if "terrain_path" in locals() and terrain_path is not None:
+        Path(terrain_path).unlink(missing_ok=True)
     plt.close("all")

@@ -38,8 +38,10 @@ jobs:
           PY
       - name: Optional mapped waterways audit
         run: python -m benchmarks.run_kou_waterways
+      - name: Real terrain benchmark (required)
+        run: python -m benchmarks.run_kou_terrain
       - name: Bundle original boundary snapshots
-        run: cp -r data/cache benchmark_output/boundary_snapshots
+        run: mkdir -p benchmark_output/boundary_snapshots && cp data/cache/*_ADM*.json.gz benchmark_output/boundary_snapshots/
       - uses: actions/upload-artifact@v4
         with:
           name: mapentra-kou-river
