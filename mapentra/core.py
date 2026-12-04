@@ -222,6 +222,10 @@ def render_map(country, boundaries, selected, sites=None, title="",
             fig.legend(handles=handles,loc="upper left",bbox_to_anchor=(.045,.53),frameon=False,fontsize=9)
         else:
             fig.legend(handles=handles,loc="lower center",bbox_to_anchor=(.5,.025),ncol=2,frameon=False,fontsize=9)
+    # GeoPandas may assign CRS axis titles automatically; clear them after all plotting.
+    for axis in fig.axes:
+        axis.set_xlabel("")
+        axis.set_ylabel("")
     # No map title, caption, source prose or projection explanation in the figure.
     # Source and CRS belong in the separately exported provenance.
     return fig, crs
