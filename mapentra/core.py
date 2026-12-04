@@ -116,119 +116,13 @@ def nice_distance(width):
     power = 10 ** math.floor(math.log10(target))
     return max(x*power for x in (1, 2, 5) if x*power <= target)
 
-def render_map(country, boundaries, selected, sites=None, title="", 
+def render_map(country, boundaries, selected, sites=None, title="",
                color="#66a7a1", show_labels=True, inset=True, scale=True,
-               north=True, legend=True, source="geoBoundaries gbOpen"):
-    has_sites = sites is not None and not sites.empty
-    crs = local_crs(sites if has_sites else selected)
-    focus = selected.to_crs(crs)
-    projected = sites.to_crs(crs) if has_sites else None
-    x0,y0,x1,y1 = (projected if has_sites else focus).total_bounds
-    span = max(x1-x0,y1-y0,1000)
-    mx,my = (x0+x1)/2,(y0+y1)/2
-    # Reserve label lanes around the sampling footprint, not the district.
-    hw = max((x1-x0)/2,span*.25) + span*(.48 if has_sites and show_labels else .16)
-    hh = max((y1-y0)/2,span*.25) + span*.20
-    extent = (mx-hw,my-hh,mx+hw,my+hh)
-    frame = geo_box(*extent)
-    fig = plt.figure(figsize=(10,7.2),facecolor="white")
-    ax = fig.add_axes([.31 if inset else .11,.12,.64 if inset else .84,.82])
-    ax.set_facecolor("#fafafa")
-    context = boundaries.to_crs(crs)
-    context = context[context.geometry.intersects(frame)].copy()
-    tolerance = max(span/2500, .1)
-    if not context.empty:
-        context.geometry = context.geometry.simplify(tolerance,preserve_topology=True)
-        context = gpd.clip(context,frame)
-        if not context.empty:
-            context.plot(ax=ax,color="#f4f4f1",edgecolor="#a6aaa5",linewidth=.55)
-    if not has_sites:
-        visible = gpd.clip(focus,frame)
-        visible.geometry = visible.geometry.simplify(tolerance,preserve_topology=True)
-        visible.plot(ax=ax,color=color,edgecolor="#333333",linewidth=.8)
-    ax.set_xlim(extent[0],extent[2]); ax.set_ylim(extent[1],extent[3]); ax.set_aspect("equal")
-    handles=[]
-    if has_sites:
-        is_dhs = projected["site"].astype(str).str.strip().str.upper().eq("DHS")
-        for mask, marker, fill, label in [(~is_dhs,"o","#b42318","Sampling site"),(is_dhs,"^","#245b8a","Hydropower station")]:
-            if mask.any():
-                part=projected.loc[mask]
-                ax.scatter(part.geometry.x,part.geometry.y,s=25 if marker=="o" else 38,
-                           marker=marker,c=fill,edgecolors="white",linewidths=.55,zorder=5)
-                handles.append(Line2D([],[],marker=marker,linestyle="none",markerfacecolor=fill,
-                                      markeredgecolor="white",markersize=6,label=label))
-        if show_labels and len(projected)<=50:
-            # Two fixed label lanes with nonoverlapping vertical spacing; points stay fixed.
-            for left in (True,False):
-                group=projected[(projected.geometry.x<=mx) if left else (projected.geometry.x>mx)]
-                group=group.assign(_y=group.geometry.y).sort_values("_y")
-                n=len(group)
-                if not n: continue
-                low,high=my-hh*.76,my+hh*.76
-                min_gap=(high-low)/max(n-1,1)
-                gap=min(span*.075,min_gap)
-                ys=[max(low,min(high,float(y))) for y in group.geometry.y]
-                for i in range(1,n):
-                    ys[i]=max(ys[i],ys[i-1]+gap)
-                if ys[-1]>high:
-                    shift=ys[-1]-high; ys=[y-shift for y in ys]
-                for i in range(n-2,-1,-1):
-                    ys[i]=min(ys[i],ys[i+1]-gap)
-                lx=mx+(-1 if left else 1)*hw*.91
-                for row,ly in zip(group.itertuples(),ys):
-                    ax.annotate(str(row.site),xy=(row.geometry.x,row.geometry.y),xytext=(lx,ly),
-                                ha="left" if left else "right",va="center",fontsize=8 if n<=12 else 6,
-                                arrowprops={"arrowstyle":"-","color":"#777777","lw":.45,"shrinkA":3,"shrinkB":4},
-                                zorder=6)
-    else:
-        handles.append(Patch(facecolor=color,edgecolor="#333333",label="Study area"))
-    inv=Transformer.from_crs(crs,4326,always_xy=True)
-    def degree(value, positive, negative):
-        digits=3 if has_sites and span<30000 else 2
-        return f"{abs(value):.{digits}f}°{positive if value>=0 else negative}"
-    # Geographic values at the bottom and left edges; no projected-axis prose.
-    ax.xaxis.set_major_locator(MaxNLocator(4))
-    ax.yaxis.set_major_locator(MaxNLocator(5))
-    ax.xaxis.set_major_formatter(FuncFormatter(lambda x,_:degree(inv.transform(x,extent[1])[0],"E","W")))
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda y,_:degree(inv.transform(extent[0],y)[1],"N","S")))
-    ax.tick_params(labelsize=8,length=3,width=.6)
-    for spine in ax.spines.values(): spine.set_linewidth(.7)
-    if north:
-        ax.annotate("N",xy=(.94,.96),xytext=(.94,.86),xycoords="axes fraction",
-                    arrowprops={"arrowstyle":"-|>","color":"#222222","lw":1.2},
-                    ha="center",va="center",fontsize=10,fontweight="bold")
-    if scale:
-        length=nice_distance(2*hw)
-        start=extent[0]+.06*(2*hw); y=extent[1]+.055*(2*hh)
-        ax.plot([start,start+length],[y,y],color="#222222",linewidth=2,solid_capstyle="butt")
-        ax.text(start+length/2,y+.013*(2*hh),f"{length/1000:g} km" if length>=1000 else f"{length:g} m",
-                ha="center",va="bottom",fontsize=8)
-    if inset:
-        iax=fig.add_axes([.045,.57,.225,.32])
-        country_local=country.to_crs(crs).copy()
-        country_local.geometry=country_local.geometry.simplify(500,preserve_topology=True)
-        selected_local=focus.copy()
-        selected_local.geometry=selected_local.geometry.simplify(250,preserve_topology=True)
-        country_local.plot(ax=iax,color="#eeeeeb",edgecolor="#777777",linewidth=.45)
-        selected_local.plot(ax=iax,color=color,edgecolor="#333333",linewidth=.4)
-        if has_sites:
-            iax.scatter([mx],[my],s=16,c="#b42318",edgecolors="white",linewidths=.3,zorder=5)
-        iax.set_xticks([]); iax.set_yticks([])
-        for spine in iax.spines.values(): spine.set_visible(False)
-        if "shapeName" in country and len(country)==1:
-            iax.set_title(str(country.iloc[0]["shapeName"]),fontsize=9,pad=3)
-    if legend and handles:
-        if inset:
-            fig.legend(handles=handles,loc="upper left",bbox_to_anchor=(.045,.53),frameon=False,fontsize=9)
-        else:
-            fig.legend(handles=handles,loc="lower center",bbox_to_anchor=(.5,.025),ncol=2,frameon=False,fontsize=9)
-    # GeoPandas may assign CRS axis titles automatically; clear them after all plotting.
-    for axis in fig.axes:
-        axis.set_xlabel("")
-        axis.set_ylabel("")
-    # No map title, caption, source prose or projection explanation in the figure.
-    # Source and CRS belong in the separately exported provenance.
-    return fig, crs
+               north=True, legend=True, source="geoBoundaries gbOpen", waterways=None):
+    from .layout import boxed_map
+    has_sites=sites is not None and not sites.empty
+    crs=local_crs(sites if has_sites else selected)
+    return boxed_map(country,boundaries,selected,sites,crs,color,show_labels,inset,scale,north,legend,nice_distance,waterways)
 
 def export_figure(fig, fmt, dpi=300):
     if fmt not in {"png","pdf","svg"}:

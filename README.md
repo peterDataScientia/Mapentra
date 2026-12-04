@@ -36,3 +36,7 @@ See `tests/` for offline tests. Run `python -m pytest -q` after installing pytes
 Mapentra saves the original geoBoundaries GeoJSON text and source metadata as compressed snapshots in `data/cache/` (or `MAPENTRA_CACHE_DIR`). Subsequent runs reuse the same vintage. SHA-256 integrity is checked on read. Set `MAPENTRA_OFFLINE=1` to prohibit boundary downloads. To replace a snapshot, use `load_boundaries("TZA", 2, refresh=True)` explicitly. Keep snapshots with your research outputs; they are not committed as mutable data to main.
 
 The Kou River benchmark downloads ADM0 and ADM2 once, reruns in strict offline mode, and compares source hashes and spatial results. GitHub Actions artifacts include maps, reports and compressed boundary snapshots.
+
+## Boxed layout
+
+The default renderer uses a compact black map frame, internal locator and legend, sampling-driven extent, and measured collision-aware label placement. Labels that cannot fit are reported rather than silently overlapping. Optional WGS84 waterway GeoJSON can be uploaded; use verified line geometry and cite its source in the figure caption. No river geometry is inferred from sampling points.

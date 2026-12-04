@@ -77,3 +77,15 @@ def test_sampling_extent_and_no_clutter():
         assert len(ax.collections)>=2
     finally:
         plt.close(fig)
+
+def test_boxed_label_placement():
+    country=gpd.GeoDataFrame(geometry=[box(30,-12,40,-1)],crs=4326)
+    selected=gpd.GeoDataFrame(geometry=[box(34,-9,36,-3)],crs=4326)
+    sites=parse_sites(pd.DataFrame({"site":["S1","S2","S3"],"latitude":[-4,-4.0001,-4.02],"longitude":[35.64,35.6401,35.66]}))
+    fig,crs=render_map(country,selected,selected,sites)
+    try:
+        assert fig.mapentra_unplaced_labels == []
+        assert fig._suptitle is None
+        assert all(s.get_visible() for s in fig.axes[0].spines.values())
+    finally:
+        plt.close(fig)

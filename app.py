@@ -3,6 +3,7 @@ import io
 import streamlit as st
 import pandas as pd
 import pycountry
+import geopandas as gpd
 import matplotlib.pyplot as plt
 from mapentra.core import load_boundaries, parse_sites, outside_sites, render_map, export_figure
 
@@ -48,6 +49,7 @@ with st.sidebar:
     north=st.checkbox("North arrow",True)
     legend=st.checkbox("Legend",True)
     labels_on=st.checkbox("Site labels",True)
+    river_file=st.file_uploader("Optional waterway GeoJSON (WGS84)",type=["geojson"])
     dpi=st.selectbox("Export resolution (PNG DPI)",[150,300,600],index=1)
 if not chosen:
     st.info("Select one or more study areas in the sidebar to create a map.")
@@ -68,8 +70,16 @@ if upload is not None:
             st.stop()
 source=f"geoBoundaries gbOpen | {meta.get('boundaryID','')} | {meta.get('boundaryYearRepresented','year unknown')} | {meta.get('boundarySource','')}"
 try:
-    fig,crs=render_map(country,boundaries,selected,sites,title,color,labels_on,inset,scale,north,legend,source)
+    waterways=None
+    if river_file is not None:
+        waterways=gpd.read_file(io.BytesIO(river_file.getvalue()))
+        if waterways.crs is None: waterways=waterways.set_crs(4326)
+        if not waterways.geom_type.isin(["LineString","MultiLineString"]).all():
+            raise ValueError("Waterway file must contain only line geometries.")
+    fig,crs=render_map(country,boundaries,selected,sites,title,color,labels_on,inset,scale,north,legend,source,waterways=waterways)
     st.pyplot(fig,clear_figure=False)
+    if fig.mapentra_unplaced_labels:
+        st.warning("Labels not placed without collision: " + ", ".join(fig.mapentra_unplaced_labels))
     st.subheader("Export")
     cols=st.columns(3)
     for col,fmt,mime in zip(cols,["png","pdf","svg"],["image/png","application/pdf","image/svg+xml"]):
@@ -78,7 +88,9 @@ try:
                 "selected_shape_ids":selected["shapeID"].tolist() if "shapeID" in selected else [],
                 "boundary":meta,"country_boundary":country_meta,"projection":crs.to_wkt(),
                 "dpi":dpi,"style":{"title":title,"color":color,"inset":inset,"scale":scale,"north":north,"legend":legend,"site_labels":labels_on},
-                "sites_count":0 if sites is None else len(sites)}
+                "sites_count":0 if sites is None else len(sites),
+                "unplaced_labels":fig.mapentra_unplaced_labels,
+                "waterways_file":river_file.name if river_file is not None else None}
     st.download_button("Download map provenance",json.dumps(provenance,indent=2),file_name="map_provenance.json",mime="application/json")
     with st.expander("Boundary source and limitations"):
         st.json(meta)
