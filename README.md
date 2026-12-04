@@ -1,0 +1,32 @@
+# Mapentra
+
+**Scientific Mapping, Simplified.**
+
+Mapentra is a research-oriented mapping application for creating study-area maps without specialized GIS expertise.
+
+## Quick start
+
+Use Python 3.11 or 3.12.
+
+```bash
+git clone https://github.com/peterDataScientia/Mapentra.git
+cd Mapentra
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+## MVP (0.1.0-dev)
+
+- Select a country and administrative level (ADM0–ADM3, where available).
+- Select one or more study areas.
+- Import optional sampling locations as CSV (site, latitude, longitude; WGS84 decimal degrees).
+- Preview maps with country inset, north arrow, scale bar, legend and coordinate labels.
+- Export PNG, SVG, PDF and boundary provenance.
+
+Boundary data is retrieved from [geoBoundaries gbOpen](https://www.geoboundaries.org/api). Availability and vintage vary; verify administrative names and limits against appropriate official sources. The application is not a legal boundary authority. Internet is required for uncached downloads.
+
+## Development status
+
+Prototype, not yet a validated scientific release. Test cartographic accuracy, source availability and export quality before publication. Sampling locations are processed by the running application; do not upload sensitive locations to an untrusted host.
+
+See `tests/` for offline tests. Run `python -m pytest -q` after installing pytest.
